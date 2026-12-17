@@ -1,7 +1,8 @@
 # Loop AI Build Round starter
 
 Java Spring Boot API → PostgreSQL, with React + TypeScript + Vite UI.
-The `items` resource demonstrates create, read, update, delete, search, filtering and pagination.
+QuickBite runs locally and uses Claude Opus for chat by default. The sample `items` API remains available.
+See [spec.md](spec.md) for tool schemas, the confirmation flow and refund rules.
 The previous Express implementation is preserved in `server/` as a reference; the default commands run Java.
 
 ## Start before the interview
@@ -16,7 +17,17 @@ npm run dev
 ```
 
 Open http://localhost:5173. API health: http://localhost:4000/api/health.
-Create an item, click its name and press Enter to rename it, change its status, then delete it.
+Select Asha and try “Refund the missing Paneer Roll in O101”. Review the server card before confirming. Only confirmation writes a refund or review case. The operator feed shows every customer's activity. This session picker and global view are for local demos only.
+
+### Chat models
+
+Install the Claude Code CLI, sign in and verify with `claude auth status`. The default `quickbite.provider=claude` uses `quickbite.claude-model=opus`. Set `quickbite.claude-binary` if `claude` is outside the server PATH. Each step sends the customer message, bounded conversation history and current scoped tool results to Claude. The CLI runs with tools and session persistence disabled. Spring validates every proposed action.
+
+Try “Gulab Jamun was missing from O101”. The order contains Paneer Roll and Cold Coffee. Neither can be substituted for Gulab Jamun. Item proposals require one matching purchased name and complaint in the current message. If the wording is ambiguous, restate the item, issue and order number.
+
+For Apple Intelligence on macOS 26, run `sh backend/local/build.sh` then `QUICKBITE_PROVIDER=apple QUICKBITE_RUPEESPER1K=0 npm run dev`. Check availability with `backend/target/quickbite-model --check`. There is no automatic provider fallback. Restart Spring after changing backend code or configuration.
+
+The default suite uses a fake model and disposable PostgreSQL databases named `loop_java_test`. Run `sh scripts/maven.sh -Dtest=ClaudeModelIT test` for an opt-in Claude test with demo orders, or `sh scripts/maven.sh -Dtest=LocalModelIT test` after building the Apple adapter.
 The first setup downloads Java dependencies. They remain in ignored `.cache/` for subsequent runs.
 
 ```sh
@@ -32,6 +43,25 @@ These local-only credentials are for interview development. Override `DB_URL` (J
 Flyway applies numbered SQL migrations automatically on startup. Never modify an already applied migration.
 Redis is available on :6380 but unused until a business requirement needs it.
 
+## QuickBite safety and metrics
+
+The local operator panel polls `GET /api/demo/metrics` every five seconds. Spring Actuator exposes the corresponding `quickbite.*` meters at `http://127.0.0.1:4000/actuator/metrics`. Counters restart with the JVM. The activity ledger and global daily spend survive restarts. These unauthenticated demo controls must stay on loopback.
+
+Set these Spring properties in `backend/src/main/resources/application.properties` or override them at launch. Restart for changes to take effect. For example, run `QUICKBITE_MANUALREVIEW=true npm run dev` to route owned, valid refund targets to review without payment. Duplicate and inaccessible targets remain blocked.
+
+| Property under `quickbite.` | Default | Meaning |
+| --- | ---: | --- |
+| `max-calls` | 6 | Attempts per message including retries, hard maximum 6 |
+| `deadline-ms` / `call-timeout-ms` | 30000 / 12000 | Turn and single inference time budgets |
+| `output-tokens` / `call-output-tokens` | 1440 / 240 | Output allocation per turn and per attempt |
+| `session-tokens` / `messages-per-minute` | 100000 / 12 | HTTP session budget and rolling 60-second limit, shared across customer switches |
+| `daily-rupees` / `rupees-per-1k` | 100 / 1 | Shared UTC-day ceiling and estimated price per thousand tokens. A zero ceiling stops calls even for a free model. |
+| `manual-review` | false | Freeze automatic payouts |
+
+Each attempt reserves 600 tokens for instructions and schema, one per three serialized UTF-8 bytes rounded up, and the full output allowance. Estimates include failed attempts. PostgreSQL reserves the priced amount atomically before inference. The default ₹1 per thousand tokens is an accounting estimate, independent of provider pricing. For metered providers, reconcile these estimates with actual provider usage before relying on them for billing.
+
+Only HTTP 4xx responses are retried, after 100 and 200 ms, subject to remaining budgets. Local process errors and timeouts stop immediately. The customer can confirm a human case without further inference. Logs contain request and trace UUIDs and fixed status fields. No prompts or provider response bodies are logged.
+
 ## Code map
 
 - `backend/src/main/java/com/loop/interview/ItemsController.java`: HTTP endpoints.
@@ -39,7 +69,7 @@ Redis is available on :6380 but unused until a business requirement needs it.
 - `ApiErrors.java`: consistent `{error}` responses.
 - `backend/src/main/resources/db/migration/`: schema migrations, DB constraints and indexes.
 - `backend/src/test/`: API integration test using isolated `loop_java_test`.
-- `web/src/api.ts`: typed frontend API client; `web/src/App.tsx`: CRUD UI.
+- `web/src/api.ts`: typed frontend API client; `web/src/App.tsx`: QuickBite chat and operator UI.
 
 ## API
 

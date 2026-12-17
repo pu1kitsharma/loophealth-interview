@@ -18,7 +18,7 @@
     "redis-cli": "docker compose exec redis redis-cli",
     "test": "sh scripts/maven.sh test",
     "typecheck": "npm run typecheck -w web",
-    "check": "npm run typecheck && npm test && npm run build -w web",
+    "check": "npm run typecheck && npm run test -w web && npm test && npm run build -w web",
     "dev:legacy": "concurrently -k -n server,web -c blue,green \"npm run dev -w server\" \"npm run dev -w web\"",
     "dev:api": "sh scripts/maven.sh spring-boot:run",
     "db:init": "sh scripts/db-init.sh"
