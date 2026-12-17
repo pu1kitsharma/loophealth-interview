@@ -1,0 +1,29 @@
+{
+  "name": "loop-interview",
+  "private": true,
+  "workspaces": [
+    "server",
+    "web"
+  ],
+  "scripts": {
+    "setup": "npm ci && npm run db:up && npm run db:wait && npm run db:init && npm run check",
+    "dev": "concurrently -k -n api,web -c blue,green \"npm run dev:api\" \"npm run dev -w web\"",
+    "db:up": "docker compose up -d",
+    "db:down": "docker compose down",
+    "db:reset": "echo \"Reset intentionally disabled: use explicit SQL against the intended development database.\" && exit 1",
+    "db:wait": "for i in $(seq 1 60); do docker compose exec -T db pg_isready -U app -d app >/dev/null 2>&1 && echo 'postgres ready' && exit 0; sleep 1; done; echo 'postgres not ready after 60s (is Docker/Colima running?)'; exit 1",
+    "db:migrate": "npm run dev:api",
+    "db:seed": "echo \"Create sample items through the UI or POST /api/items.\"",
+    "psql": "docker compose exec db psql -U app -d app",
+    "redis-cli": "docker compose exec redis redis-cli",
+    "test": "sh scripts/maven.sh test",
+    "typecheck": "npm run typecheck -w web",
+    "check": "npm run typecheck && npm test && npm run build -w web",
+    "dev:legacy": "concurrently -k -n server,web -c blue,green \"npm run dev -w server\" \"npm run dev -w web\"",
+    "dev:api": "sh scripts/maven.sh spring-boot:run",
+    "db:init": "sh scripts/db-init.sh"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}
